@@ -49,6 +49,7 @@ def get_docx(path):
     return result
 
 get_docx.attr = OFFICE_ATTR + ["pages", "paragraphs", "tables", "images", "word_count", "char_count"]
+get_docx.kind = "document"
 
 
 def get_xlsx(path):
@@ -77,6 +78,7 @@ def get_xlsx(path):
     return result
 
 get_xlsx.attr = OFFICE_ATTR + ["sheets", "sheet_names", "rows", "cols"]
+get_xlsx.kind = "document"
 
 
 def get_pptx(path):
@@ -103,6 +105,7 @@ def get_pptx(path):
     return result
 
 get_pptx.attr = OFFICE_ATTR + ["slides", "images", "word_count", "char_count"]
+get_pptx.kind = "document"
 
 
 def get_pdf(path):
@@ -140,6 +143,7 @@ get_pdf.attr = [
     "title", "author", "subject", "keywords", "software", "producer", "created", "modified",
     "pages", "pdf_version", "encrypted", "page_width_mm", "page_height_mm", "word_count", "char_count",
 ]
+get_pdf.kind = "document"
 
 
 def pdf_date(value):
@@ -176,6 +180,7 @@ def get_txt(path):
     return result
 
 get_txt.attr = ["encoding", "has_bom", "line_endings", "lines", "word_count", "char_count"]
+get_txt.kind = "document"
 
 
 def line_endings(text):
@@ -227,6 +232,7 @@ get_rtf.attr = [
     "title", "subject", "author", "last_modified_by", "keywords", "comment", "category",
     "created", "modified", "software", "pages", "encoding", "word_count", "char_count",
 ]
+get_rtf.kind = "document"
 
 
 def rtf_encoding(raw):
@@ -297,6 +303,8 @@ get_html.attr = [
     "title", "lang", "encoding", "comment", "keywords", "author", "software", "og_title", "og_type",
     "links", "external_links", "images", "scripts", "headings", "word_count", "char_count",
 ]
+
+get_html.kind = "document"
 
 get_htm = get_html
 
@@ -398,6 +406,8 @@ image_info.attr = [
     "title", "author", "comment",
 ]
 
+image_info.kind = "image"
+
 get_jpg = get_jpeg = get_png = get_gif = get_webp = image_info
 
 
@@ -455,6 +465,8 @@ video_info.attr = [
     "video_tracks", "audio_tracks", "subtitle_tracks",
     "title", "author", "comment", "software", "created",
 ]
+
+video_info.kind = "video"
 
 get_mp4 = get_mkv = get_mov = get_avi = get_webm = video_info
 

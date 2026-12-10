@@ -327,11 +327,19 @@ def make_html(path, encoding="utf-8"):
     path.write_text(html, encoding=encoding)
 
 
+def make_broken(folder):
+    (folder / "broken.jpg").write_bytes(b"this is not a picture")
+    (folder / "broken.docx").write_bytes(b"this is not a zip archive")
+    (folder / "broken.pdf").write_bytes(b"%PDF-1.4\nthis pdf is cut off")
+    (folder / "no_extension").write_bytes(b"file without extension")
+
+
 def main():
     images = DATA / "images"
     docs = DATA / "docs"
-    images.mkdir(parents=True, exist_ok=True)
-    docs.mkdir(parents=True, exist_ok=True)
+    broken = DATA / "broken"
+    for folder in (images, docs, broken):
+        folder.mkdir(parents=True, exist_ok=True)
 
     make_images(images)
     make_docx(docs / "report.docx")
@@ -343,8 +351,9 @@ def main():
     make_rtf(docs / "document.rtf")
     make_html(docs / "page.html")
     make_html(docs / "page_cp1251.htm", encoding="windows-1251")
+    make_broken(broken)
 
-    for folder in (images, docs):
+    for folder in (images, docs, broken):
         for path in sorted(folder.iterdir()):
             print(f"{path.relative_to(DATA)}: {path.stat().st_size} байт")
 
