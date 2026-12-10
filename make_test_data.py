@@ -1,8 +1,10 @@
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 
 from docx import Document
 from docx.shared import Cm
+from fpdf import FPDF
 from openpyxl import Workbook
 from PIL import ExifTags, Image, ImageDraw
 from PIL.PngImagePlugin import PngInfo
@@ -17,6 +19,14 @@ AUTHOR = "Иван Тестов"
 EDITOR = "Петр Проверкин"
 CREATED = datetime(2025, 5, 1, 12, 0, 0)
 MODIFIED = datetime(2025, 6, 15, 18, 30, 0)
+PDF_PASSWORD = "skrepysh"
+
+FONTS = [
+    "C:/Windows/Fonts/arial.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/Library/Fonts/Arial.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+]
 
 TEXT = (
     "Скрепыш обходит папку с файлами и собирает о каждом из них метаинформацию.\n"
@@ -185,10 +195,25 @@ def make_pptx(path):
     prs.save(path)
 
 
-def make_pdf(path):
-    writer = PdfWriter()
-    for _ in range(3):
-        writer.add_blank_page(width=595, height=842)
+def find_font():
+    for font in FONTS:
+        if Path(font).exists():
+            return font
+    raise FileNotFoundError("Не найден шрифт с кириллицей для PDF")
+
+
+def pdf_with_text():
+    pdf = FPDF(format="A4")
+    pdf.add_font("Main", fname=find_font())
+    pdf.set_font("Main", size=12)
+    for i in range(1, 4):
+        pdf.add_page()
+        pdf.multi_cell(0, 8, f"Страница {i}\n{TEXT}")
+    return BytesIO(bytes(pdf.output()))
+
+
+def make_pdf(path, password=None):
+    writer = PdfWriter(clone_from=pdf_with_text())
     writer.add_metadata({
         "/Title": "Тестовый PDF",
         "/Author": AUTHOR,
@@ -198,6 +223,8 @@ def make_pdf(path):
         "/CreationDate": CREATED.strftime("D:%Y%m%d%H%M%S+03'00'"),
         "/ModDate": MODIFIED.strftime("D:%Y%m%d%H%M%S+03'00'"),
     })
+    if password:
+        writer.encrypt(user_password=password, owner_password="owner", algorithm="RC4-128")
     with open(path, "wb") as f:
         writer.write(f)
 
@@ -286,6 +313,7 @@ def main():
     make_xlsx(docs / "table.xlsx")
     make_pptx(docs / "slides.pptx")
     make_pdf(docs / "document.pdf")
+    make_pdf(docs / "document_encrypted.pdf", password=PDF_PASSWORD)
     make_txt(docs)
     make_rtf(docs / "document.rtf")
     make_html(docs / "page.html")

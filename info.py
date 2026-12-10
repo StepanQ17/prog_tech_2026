@@ -8,6 +8,7 @@ from docx import Document
 from openpyxl import load_workbook
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pypdf import PdfReader
 from datetime import datetime
 
 
@@ -97,6 +98,54 @@ def get_pptx(path):
     return result
 
 get_pptx.attr = OFFICE_ATTR + ["slides", "images", "word_count", "char_count"]
+
+
+def get_pdf(path):
+    reader = PdfReader(path)
+    result = dict.fromkeys(get_pdf.attr)
+    result["pdf_version"] = reader.pdf_header.replace("%PDF-", "")
+    result["encrypted"] = int(reader.is_encrypted)
+
+    if reader.is_encrypted and not reader.decrypt(""):
+        return result
+
+    meta = reader.metadata or {}
+    texts = [page.extract_text() or "" for page in reader.pages]
+    text = "\n".join(texts)
+    box = reader.pages[0].mediabox if reader.pages else None
+
+    result.update({
+        "title": to_text(meta.get("/Title")),
+        "author": to_text(meta.get("/Author")),
+        "subject": to_text(meta.get("/Subject")),
+        "keywords": to_text(meta.get("/Keywords")),
+        "software": to_text(meta.get("/Creator")),
+        "producer": to_text(meta.get("/Producer")),
+        "created": pdf_date(meta.get("/CreationDate")),
+        "modified": pdf_date(meta.get("/ModDate")),
+        "pages": len(reader.pages),
+        "page_width_mm": round(float(box.width) * 25.4 / 72, 1) if box else None,
+        "page_height_mm": round(float(box.height) * 25.4 / 72, 1) if box else None,
+        "word_count": len(text.split()),
+        "char_count": len(text.replace("\n", "")),
+    })
+    return result
+
+get_pdf.attr = [
+    "title", "author", "subject", "keywords", "software", "producer", "created", "modified",
+    "pages", "pdf_version", "encrypted", "page_width_mm", "page_height_mm", "word_count", "char_count",
+]
+
+
+def pdf_date(value):
+    value = to_text(value)
+    if value is None:
+        return None
+    value = value.replace("D:", "")
+    try:
+        return datetime.strptime(value[:14], "%Y%m%d%H%M%S").strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return value
 
 
 def office_core(props):
