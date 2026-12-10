@@ -1,6 +1,7 @@
 import math
 import os.path
 from PIL import ExifTags, Image
+from pymediainfo import MediaInfo
 from datetime import datetime
 
 
@@ -24,7 +25,6 @@ def image_info(path):
         animated = getattr(im, "is_animated", False)
         loop = im.info.get("loop")
         comment = im.info.get("comment")
-        iso = to_number(photo.get(ExifTags.Base.ISOSpeedRatings))
 
         result = {
             "width": im.width,
@@ -45,7 +45,7 @@ def image_info(path):
             "date_taken": exif_date(photo.get(ExifTags.Base.DateTimeOriginal) or exif.get(ExifTags.Base.DateTime)),
             "exposure_time": to_number(photo.get(ExifTags.Base.ExposureTime)),
             "f_number": to_number(photo.get(ExifTags.Base.FNumber)),
-            "iso": int(iso) if iso is not None else None,
+            "iso": to_int(photo.get(ExifTags.Base.ISOSpeedRatings)),
             "focal_length": to_number(photo.get(ExifTags.Base.FocalLength)),
             "gps_latitude": gps_coord(gps.get(ExifTags.GPS.GPSLatitude), gps.get(ExifTags.GPS.GPSLatitudeRef)),
             "gps_longitude": gps_coord(gps.get(ExifTags.GPS.GPSLongitude), gps.get(ExifTags.GPS.GPSLongitudeRef)),
@@ -65,6 +65,83 @@ image_info.attr = [
 ]
 
 get_jpg = get_jpeg = get_png = get_gif = get_webp = image_info
+
+
+def video_info(path):
+    media = MediaInfo.parse(path)
+    general = media.general_tracks[0]
+    result = dict.fromkeys(video_info.attr)
+
+    duration = to_number(general.duration)
+    result.update({
+        "format": general.format,
+        "format_profile": general.format_profile,
+        "duration": round(duration / 1000, 3) if duration else None,
+        "bitrate": to_int(general.overall_bit_rate),
+        "title": to_text(general.title) or to_text(general.movie),
+        "author": to_text(general.performer),
+        "comment": to_text(general.comment),
+        "software": to_text(general.writing_application) or to_text(general.writing_library),
+        "created": media_date(general.encoded_date or general.tagged_date or general.recorded_date),
+        "video_tracks": len(media.video_tracks),
+        "audio_tracks": len(media.audio_tracks),
+        "subtitle_tracks": len(media.text_tracks),
+    })
+
+    if media.video_tracks:
+        video = media.video_tracks[0]
+        result.update({
+            "width": to_int(video.width),
+            "height": to_int(video.height),
+            "fps": to_number(video.frame_rate),
+            "frames": to_int(video.frame_count),
+            "aspect_ratio": to_number(video.display_aspect_ratio),
+            "rotation": to_number(video.rotation),
+            "video_codec": video.format,
+            "video_profile": video.format_profile,
+            "video_bitrate": to_int(video.bit_rate),
+            "bit_depth": to_int(video.bit_depth),
+        })
+
+    if media.audio_tracks:
+        audio = media.audio_tracks[0]
+        result.update({
+            "audio_codec": audio.format,
+            "audio_channels": to_int(audio.channel_s),
+            "sample_rate": to_int(audio.sampling_rate),
+            "audio_bitrate": to_int(audio.bit_rate),
+        })
+
+    return result
+
+video_info.attr = [
+    "width", "height", "format", "format_profile", "duration", "bitrate", "frames",
+    "fps", "aspect_ratio", "rotation", "video_codec", "video_profile", "video_bitrate", "bit_depth",
+    "audio_codec", "audio_channels", "sample_rate", "audio_bitrate",
+    "video_tracks", "audio_tracks", "subtitle_tracks",
+    "title", "author", "comment", "software", "created",
+]
+
+get_mp4 = get_mkv = get_mov = get_avi = get_webm = video_info
+
+
+def media_date(value):
+    value = to_text(value)
+    if value is None:
+        return None
+    value = value.replace("UTC", "").strip()
+    try:
+        date = datetime.strptime(value[:19], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return value
+    if date.year in (1904, 1970) and date.month == 1 and date.day == 1:
+        return None
+    return date.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def to_int(value):
+    value = to_number(value)
+    return int(value) if value is not None else None
 
 
 def animation_duration(im):
