@@ -12,17 +12,17 @@ from time import sleep
 import info
 
 
-con = sqlite3.connect("sp.sqlite3")
+con = sqlite3.connect(settings.DBPATH)
 cur = con.cursor()
 
 dir_info = [d for d in dir(info) if d.startswith("get_")]
 
-res_attr = []
+res_attr = list(info.get_default.attr)
 for f_name in dir_info:
-    attr = getattr(getattr(info, f_name), "attr")
-    res_attr += attr
+    for attr in getattr(info, f_name).attr:
+        if attr not in res_attr:
+            res_attr.append(attr)
 
-res_attr = list(set(res_attr))
 print(res_attr)
 
 
@@ -41,17 +41,10 @@ v = Vseved()
 letopis = []
 
 for f in tqdm(v.provedi(settings.DATADIR)):
-    ext = f.split(".")[-1]
-    func_name = f"get_{ext}".lower()
+    func = getattr(info, f"get_{info.file_ext(f)}", info.get_unknown)
 
     info_dict = info.get_default(f)
-
-    try:
-        res = getattr(info, func_name)(f)
-        info_dict.update(res)
-
-    except AttributeError:
-        info.get_unknown(f)
+    info_dict.update(func(f))
 
     letopis.append(info_dict)
     count += 1
@@ -62,4 +55,6 @@ print(df)
 
 print(f"Итого обработано: {count} файлов.")
 print(f"Время работы: {time()-start} секунд.")
-embed()
+
+if settings.EMBED:
+    embed()

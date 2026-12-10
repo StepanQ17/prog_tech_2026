@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.sqlite3
+data/video/test1.mkv
+data/video/sample_640x360.mov
+data/video/sample_640x360.avi
