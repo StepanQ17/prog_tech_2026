@@ -1,0 +1,275 @@
+from datetime import datetime
+from pathlib import Path
+
+from docx import Document
+from openpyxl import Workbook
+from PIL import ExifTags, Image, ImageDraw
+from PIL.PngImagePlugin import PngInfo
+from pptx import Presentation
+from pypdf import PdfWriter
+
+DATA = Path(__file__).parent / "data"
+
+AUTHOR = "Иван Тестов"
+EDITOR = "Петр Проверкин"
+CREATED = datetime(2025, 5, 1, 12, 0, 0)
+MODIFIED = datetime(2025, 6, 15, 18, 30, 0)
+
+TEXT = (
+    "Скрепыш обходит папку с файлами и собирает о каждом из них метаинформацию.\n"
+    "Для фотографий это размер в пикселях, модель камеры и дата съемки, "
+    "для видео длительность, разрешение и кодеки.\n"
+    "У документов программа читает автора, заголовок, даты создания и изменения, "
+    "а также число страниц, листов или слайдов.\n"
+    "Все сведения Летописец записывает в базу данных, по одной строке на каждый файл."
+)
+
+
+def draw_picture(width, height, color):
+    im = Image.new("RGB", (width, height), color)
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((width // 10, height // 10, width // 2, height // 2), fill="white")
+    draw.ellipse((width // 2, height // 2, width - 20, height - 20), fill="gold")
+    return im
+
+
+def make_exif(model):
+    exif = Image.Exif()
+    exif[ExifTags.Base.Make] = "TestCam"
+    exif[ExifTags.Base.Model] = model
+    exif[ExifTags.Base.Software] = "make_test_data.py"
+    exif[ExifTags.Base.Orientation] = 1
+    exif[ExifTags.Base.DateTime] = MODIFIED.strftime("%Y:%m:%d %H:%M:%S")
+    exif.get_ifd(ExifTags.IFD.Exif)[ExifTags.Base.DateTimeOriginal] = CREATED.strftime("%Y:%m:%d %H:%M:%S")
+    return exif
+
+
+def make_frames(count, size):
+    frames = []
+    for i in range(count):
+        im = Image.new("RGB", (size, size), "white")
+        x = 20 + i * (size - 80) // (count - 1)
+        ImageDraw.Draw(im).ellipse((x, size // 2 - 30, x + 60, size // 2 + 30), fill="orangered")
+        frames.append(im)
+    return frames
+
+
+def make_images(folder):
+    draw_picture(640, 480, "steelblue").save(
+        folder / "photo.jpg", quality=90, dpi=(300, 300), exif=make_exif("TC-100")
+    )
+
+    png_info = PngInfo()
+    png_info.add_text("Title", "Тестовая картинка")
+    png_info.add_text("Author", AUTHOR)
+    png_info.add_text("Description", "PNG с текстовыми полями")
+    draw_picture(800, 600, "seagreen").convert("RGBA").save(
+        folder / "picture.png", pnginfo=png_info, dpi=(150, 150)
+    )
+
+    draw_picture(1024, 768, "indianred").save(
+        folder / "picture.webp", quality=80, exif=make_exif("TC-200")
+    )
+
+    frames = make_frames(5, 200)
+    frames[0].save(
+        folder / "animation.gif",
+        save_all=True,
+        append_images=frames[1:],
+        duration=200,
+        loop=0,
+        comment="Скрепыш".encode("utf-8"),
+    )
+    frames[0].save(
+        folder / "animation.webp",
+        save_all=True,
+        append_images=frames[1:],
+        duration=100,
+        loop=3,
+    )
+
+
+def make_docx(path):
+    doc = Document()
+    doc.add_heading("Отчет о тестировании", level=1)
+    for paragraph in TEXT.split("\n"):
+        doc.add_paragraph(paragraph)
+
+    table = doc.add_table(rows=3, cols=3)
+    for i, row in enumerate(table.rows):
+        for j, cell in enumerate(row.cells):
+            cell.text = str(i * 3 + j + 1)
+
+    props = doc.core_properties
+    props.author = AUTHOR
+    props.last_modified_by = EDITOR
+    props.title = "Тестовый документ Word"
+    props.subject = "Скрепыш"
+    props.keywords = "тест, метаданные"
+    props.comments = "Создан скриптом make_test_data.py"
+    props.revision = 3
+    props.created = CREATED
+    props.modified = MODIFIED
+    doc.save(path)
+
+
+def make_xlsx(path):
+    wb = Workbook()
+    sales = wb.active
+    sales.title = "Продажи"
+    sales.append(["Месяц", "Сумма"])
+    for month, amount in [("Январь", 120), ("Февраль", 95), ("Март", 143)]:
+        sales.append([month, amount])
+
+    stock = wb.create_sheet("Склад")
+    stock.append(["Товар", "Количество", "Цена"])
+    for i in range(1, 21):
+        stock.append([f"Товар {i}", i * 10, i * 2.5])
+
+    props = wb.properties
+    props.creator = AUTHOR
+    props.lastModifiedBy = EDITOR
+    props.title = "Тестовая книга Excel"
+    props.subject = "Скрепыш"
+    props.keywords = "тест, метаданные"
+    props.created = CREATED
+    props.modified = MODIFIED
+    wb.save(path)
+
+
+def make_pptx(path):
+    prs = Presentation()
+    slides = [
+        ("Введение", "Что такое Скрепыш"),
+        ("Результаты", "Какие метаданные удалось извлечь"),
+        ("Выводы", "Что осталось сделать"),
+    ]
+    for title, text in slides:
+        slide = prs.slides.add_slide(prs.slide_layouts[1])
+        slide.shapes.title.text = title
+        slide.placeholders[1].text = text
+
+    props = prs.core_properties
+    props.author = AUTHOR
+    props.last_modified_by = EDITOR
+    props.title = "Тестовая презентация"
+    props.subject = "Скрепыш"
+    props.keywords = "тест, метаданные"
+    props.revision = 2
+    props.created = CREATED
+    props.modified = MODIFIED
+    prs.save(path)
+
+
+def make_pdf(path):
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_blank_page(width=595, height=842)
+    writer.add_metadata({
+        "/Title": "Тестовый PDF",
+        "/Author": AUTHOR,
+        "/Subject": "Скрепыш",
+        "/Keywords": "тест, метаданные",
+        "/Creator": "make_test_data.py",
+        "/CreationDate": CREATED.strftime("D:%Y%m%d%H%M%S+03'00'"),
+        "/ModDate": MODIFIED.strftime("D:%Y%m%d%H%M%S+03'00'"),
+    })
+    with open(path, "wb") as f:
+        writer.write(f)
+
+
+def make_txt(folder):
+    (folder / "notes_utf8.txt").write_text(TEXT, encoding="utf-8")
+    (folder / "notes_cp1251.txt").write_text(TEXT, encoding="cp1251")
+
+
+def rtf_text(text):
+    result = []
+    for ch in text:
+        if ch in "\\{}":
+            result.append("\\" + ch)
+        elif ord(ch) < 128:
+            result.append(ch)
+        else:
+            result.append(f"\\u{ord(ch)}?")
+    return "".join(result)
+
+
+def rtf_date(tag, date):
+    return f"{{\\{tag}\\yr{date.year}\\mo{date.month}\\dy{date.day}\\hr{date.hour}\\min{date.minute}}}"
+
+
+def make_rtf(path):
+    info = (
+        "{\\info"
+        f"{{\\title {rtf_text('Тестовый документ RTF')}}}"
+        f"{{\\subject {rtf_text('Скрепыш')}}}"
+        f"{{\\author {rtf_text(AUTHOR)}}}"
+        f"{{\\operator {rtf_text(EDITOR)}}}"
+        f"{{\\keywords {rtf_text('тест, метаданные')}}}"
+        + rtf_date("creatim", CREATED)
+        + rtf_date("revtim", MODIFIED)
+        + "}"
+    )
+    body = "\\par\n".join(rtf_text(line) for line in TEXT.split("\n"))
+    content = (
+        "{\\rtf1\\ansi\\ansicpg1251\\deff0\n"
+        "{\\fonttbl{\\f0 Times New Roman;}}\n"
+        f"{info}\n"
+        f"\\f0\\fs24 {body}\\par\n"
+        "}\n"
+    )
+    path.write_text(content, encoding="ascii")
+
+
+def make_html(path):
+    paragraphs = "\n".join(f"<p>{line}</p>" for line in TEXT.split("\n"))
+    html = f"""<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Тестовая страница Скрепыша</title>
+<meta name="description" content="Страница для проверки извлечения метаданных из HTML">
+<meta name="keywords" content="тест, метаданные, html">
+<meta name="author" content="{AUTHOR}">
+</head>
+<body>
+<h1>Скрепыш</h1>
+{paragraphs}
+<h2>Ссылки</h2>
+<ul>
+<li><a href="https://www.python.org">Python</a></li>
+<li><a href="https://pillow.readthedocs.io">Pillow</a></li>
+<li><a href="https://pypdf.readthedocs.io">pypdf</a></li>
+</ul>
+<h2>Картинки</h2>
+<img src="../images/photo.jpg" alt="Фото">
+<img src="../images/picture.png" alt="Картинка">
+</body>
+</html>
+"""
+    path.write_text(html, encoding="utf-8")
+
+
+def main():
+    images = DATA / "images"
+    docs = DATA / "docs"
+    images.mkdir(parents=True, exist_ok=True)
+    docs.mkdir(parents=True, exist_ok=True)
+
+    make_images(images)
+    make_docx(docs / "report.docx")
+    make_xlsx(docs / "table.xlsx")
+    make_pptx(docs / "slides.pptx")
+    make_pdf(docs / "document.pdf")
+    make_txt(docs)
+    make_rtf(docs / "document.rtf")
+    make_html(docs / "page.html")
+
+    for folder in (images, docs):
+        for path in sorted(folder.iterdir()):
+            print(f"{path.relative_to(DATA)}: {path.stat().st_size} байт")
+
+
+if __name__ == "__main__":
+    main()
