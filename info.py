@@ -1,5 +1,7 @@
+import codecs
 import math
 import os.path
+import re
 import zipfile
 from xml.etree import ElementTree
 from PIL import ExifTags, Image
@@ -9,6 +11,8 @@ from openpyxl import load_workbook
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pypdf import PdfReader
+from charset_normalizer import from_bytes
+from striprtf.striprtf import rtf_to_text
 from datetime import datetime
 
 
@@ -146,6 +150,116 @@ def pdf_date(value):
         return datetime.strptime(value[:14], "%Y%m%d%H%M%S").strftime("%Y-%m-%d %H:%M:%S")
     except ValueError:
         return value
+
+
+def get_txt(path):
+    with open(path, "rb") as f:
+        raw = f.read()
+
+    result = dict.fromkeys(get_txt.attr)
+    result["has_bom"] = int(raw.startswith((codecs.BOM_UTF8, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)))
+
+    match = from_bytes(raw).best()
+    if match is None:
+        return result
+
+    text = str(match).lstrip("\ufeff")
+    lines = text.splitlines()
+    result.update({
+        "encoding": match.encoding,
+        "line_endings": line_endings(text),
+        "lines": len(lines),
+        "word_count": len(text.split()),
+        "char_count": sum(len(line) for line in lines),
+    })
+    return result
+
+get_txt.attr = ["encoding", "has_bom", "line_endings", "lines", "word_count", "char_count"]
+
+
+def line_endings(text):
+    crlf = text.count("\r\n")
+    counts = {
+        "CRLF": crlf,
+        "LF": text.count("\n") - crlf,
+        "CR": text.count("\r") - crlf,
+    }
+    kinds = [name for name, count in counts.items() if count > 0]
+    if not kinds:
+        return None
+    if len(kinds) > 1:
+        return "mixed"
+    return kinds[0]
+
+
+def get_rtf(path):
+    with open(path, "rb") as f:
+        raw = f.read().decode("latin-1")
+
+    encoding = rtf_encoding(raw)
+    text = rtf_to_text(raw, encoding=encoding, errors="replace")
+    lines = text.splitlines()
+
+    start = raw.find("{\\info")
+    info_block = raw[start:] if start >= 0 else ""
+    generator = re.search(r"\{\\\*\\generator\s+([^;}]*)", raw)
+    pages = re.search(r"\\nofpages(\d+)", info_block)
+
+    return {
+        "title": rtf_field(info_block, "title", encoding),
+        "subject": rtf_field(info_block, "subject", encoding),
+        "author": rtf_field(info_block, "author", encoding),
+        "last_modified_by": rtf_field(info_block, "operator", encoding),
+        "keywords": rtf_field(info_block, "keywords", encoding),
+        "comment": rtf_field(info_block, "doccomm", encoding),
+        "category": rtf_field(info_block, "category", encoding),
+        "created": rtf_date(info_block, "creatim"),
+        "modified": rtf_date(info_block, "revtim"),
+        "software": to_text(generator.group(1)) if generator else None,
+        "pages": int(pages.group(1)) if pages else None,
+        "encoding": encoding,
+        "word_count": len(text.split()),
+        "char_count": sum(len(line) for line in lines),
+    }
+
+get_rtf.attr = [
+    "title", "subject", "author", "last_modified_by", "keywords", "comment", "category",
+    "created", "modified", "software", "pages", "encoding", "word_count", "char_count",
+]
+
+
+def rtf_encoding(raw):
+    match = re.search(r"\\ansicpg(\d+)", raw)
+    if match:
+        encoding = f"cp{match.group(1)}"
+        try:
+            codecs.lookup(encoding)
+            return encoding
+        except LookupError:
+            pass
+    return "cp1252"
+
+
+def rtf_field(info_block, tag, encoding):
+    match = re.search(r"\{\\" + tag + r"\s(.*?)\}", info_block, re.DOTALL)
+    if not match:
+        return None
+    return to_text(rtf_to_text("{\\rtf1 " + match.group(1) + "}", encoding=encoding, errors="replace"))
+
+
+def rtf_date(info_block, tag):
+    match = re.search(r"\{\\" + tag + r"((?:\\[a-z]+\d+\s?)*)\}", info_block)
+    if not match:
+        return None
+    parts = {key: int(value) for key, value in re.findall(r"\\(yr|mo|dy|hr|min|sec)(\d+)", match.group(1))}
+    if "yr" not in parts:
+        return None
+    try:
+        date = datetime(parts["yr"], parts.get("mo", 1), parts.get("dy", 1),
+                        parts.get("hr", 0), parts.get("min", 0), parts.get("sec", 0))
+    except ValueError:
+        return None
+    return date.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def office_core(props):

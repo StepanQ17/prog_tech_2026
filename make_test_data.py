@@ -232,6 +232,7 @@ def make_pdf(path, password=None):
 def make_txt(folder):
     (folder / "notes_utf8.txt").write_text(TEXT, encoding="utf-8")
     (folder / "notes_cp1251.txt").write_text(TEXT, encoding="cp1251")
+    (folder / "notes_bom_lf.txt").write_text(TEXT, encoding="utf-8-sig", newline="\n")
 
 
 def rtf_text(text):
@@ -243,6 +244,16 @@ def rtf_text(text):
             result.append(ch)
         else:
             result.append(f"\\u{ord(ch)}?")
+    return "".join(result)
+
+
+def rtf_text_cp1251(text):
+    result = []
+    for ch in text:
+        if ord(ch) < 128:
+            result.append(ch)
+        else:
+            result.append(f"\\'{ch.encode('cp1251')[0]:02x}")
     return "".join(result)
 
 
@@ -258,14 +269,17 @@ def make_rtf(path):
         f"{{\\author {rtf_text(AUTHOR)}}}"
         f"{{\\operator {rtf_text(EDITOR)}}}"
         f"{{\\keywords {rtf_text('тест, метаданные')}}}"
+        f"{{\\doccomm {rtf_text_cp1251('Комментарий в кодировке cp1251')}}}"
         + rtf_date("creatim", CREATED)
         + rtf_date("revtim", MODIFIED)
+        + "{\\nofpages1}"
         + "}"
     )
     body = "\\par\n".join(rtf_text(line) for line in TEXT.split("\n"))
     content = (
         "{\\rtf1\\ansi\\ansicpg1251\\deff0\n"
         "{\\fonttbl{\\f0 Times New Roman;}}\n"
+        "{\\*\\generator make_test_data.py;}\n"
         f"{info}\n"
         f"\\f0\\fs24 {body}\\par\n"
         "}\n"
