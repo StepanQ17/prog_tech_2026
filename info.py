@@ -1,19 +1,144 @@
 import math
 import os.path
+import zipfile
+from xml.etree import ElementTree
 from PIL import ExifTags, Image
 from pymediainfo import MediaInfo
+from docx import Document
+from openpyxl import load_workbook
+from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 from datetime import datetime
 
 
-def get_docx(path):
-    return {}
+OFFICE_ATTR = [
+    "title", "author", "last_modified_by", "subject", "keywords", "comment", "category",
+    "revision", "created", "modified", "software",
+]
 
-get_docx.attr = []
+APP_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/extended-properties}"
+
+
+def get_docx(path):
+    doc = Document(path)
+    result = office_core(doc.core_properties)
+    app = office_app(path)
+
+    texts = [p.text for p in doc.paragraphs]
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                texts.append(cell.text)
+    text = "\n".join(texts)
+
+    result.update({
+        "software": app.get("software"),
+        "pages": to_int(app.get("Pages")),
+        "paragraphs": len([p for p in doc.paragraphs if p.text.strip()]),
+        "tables": len(doc.tables),
+        "images": len(doc.inline_shapes),
+        "word_count": len(text.split()),
+        "char_count": sum(len(t) for t in texts),
+    })
+    return result
+
+get_docx.attr = OFFICE_ATTR + ["pages", "paragraphs", "tables", "images", "word_count", "char_count"]
+
 
 def get_xlsx(path):
-    return {}
+    wb = load_workbook(path, read_only=True)
+    try:
+        props = wb.properties
+        result = {
+            "title": to_text(props.title),
+            "author": to_text(props.creator),
+            "last_modified_by": to_text(props.lastModifiedBy),
+            "subject": to_text(props.subject),
+            "keywords": to_text(props.keywords),
+            "comment": to_text(props.description),
+            "category": to_text(props.category),
+            "revision": to_int(props.revision),
+            "created": office_date(props.created),
+            "modified": office_date(props.modified),
+            "software": office_app(path).get("software"),
+            "sheets": len(wb.sheetnames),
+            "sheet_names": ", ".join(wb.sheetnames),
+            "rows": sum(sheet_rows(ws) for ws in wb.worksheets),
+            "cols": max((ws.max_column or 0 for ws in wb.worksheets), default=0),
+        }
+    finally:
+        wb.close()
+    return result
 
-get_xlsx.attr = []
+get_xlsx.attr = OFFICE_ATTR + ["sheets", "sheet_names", "rows", "cols"]
+
+
+def get_pptx(path):
+    prs = Presentation(path)
+    result = office_core(prs.core_properties)
+
+    texts = []
+    images = 0
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+                images += 1
+            if shape.has_text_frame:
+                texts.append(shape.text_frame.text)
+    text = "\n".join(texts)
+
+    result.update({
+        "software": office_app(path).get("software"),
+        "slides": len(prs.slides),
+        "images": images,
+        "word_count": len(text.split()),
+        "char_count": sum(len(t) for t in texts),
+    })
+    return result
+
+get_pptx.attr = OFFICE_ATTR + ["slides", "images", "word_count", "char_count"]
+
+
+def office_core(props):
+    return {
+        "title": to_text(props.title),
+        "author": to_text(props.author),
+        "last_modified_by": to_text(props.last_modified_by),
+        "subject": to_text(props.subject),
+        "keywords": to_text(props.keywords),
+        "comment": to_text(props.comments),
+        "category": to_text(props.category),
+        "revision": props.revision or None,
+        "created": office_date(props.created),
+        "modified": office_date(props.modified),
+    }
+
+
+def office_app(path):
+    try:
+        with zipfile.ZipFile(path) as z:
+            root = ElementTree.fromstring(z.read("docProps/app.xml"))
+    except (KeyError, zipfile.BadZipFile, ElementTree.ParseError):
+        return {}
+
+    values = {child.tag.replace(APP_NS, ""): to_text(child.text) for child in root}
+    software = values.get("Application")
+    if software and values.get("AppVersion"):
+        software = f"{software} {values['AppVersion']}"
+    values["software"] = software
+    return values
+
+
+def office_date(value):
+    if value is None:
+        return None
+    return value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def sheet_rows(ws):
+    if ws.max_row is not None:
+        return ws.max_row
+    return sum(1 for _ in ws.iter_rows(values_only=True))
 
 def image_info(path):
     with Image.open(path) as im:

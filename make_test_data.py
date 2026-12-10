@@ -2,11 +2,13 @@ from datetime import datetime
 from pathlib import Path
 
 from docx import Document
+from docx.shared import Cm
 from openpyxl import Workbook
 from PIL import ExifTags, Image, ImageDraw
 from PIL.PngImagePlugin import PngInfo
 from PIL.TiffImagePlugin import IFDRational
 from pptx import Presentation
+from pptx.util import Inches
 from pypdf import PdfWriter
 
 DATA = Path(__file__).parent / "data"
@@ -118,6 +120,8 @@ def make_docx(path):
         for j, cell in enumerate(row.cells):
             cell.text = str(i * 3 + j + 1)
 
+    doc.add_picture(str(DATA / "images" / "photo.jpg"), width=Cm(5))
+
     props = doc.core_properties
     props.author = AUTHOR
     props.last_modified_by = EDITOR
@@ -166,6 +170,8 @@ def make_pptx(path):
         slide = prs.slides.add_slide(prs.slide_layouts[1])
         slide.shapes.title.text = title
         slide.placeholders[1].text = text
+
+    slide.shapes.add_picture(str(DATA / "images" / "photo.jpg"), Inches(6), Inches(5), width=Inches(3))
 
     props = prs.core_properties
     props.author = AUTHOR
