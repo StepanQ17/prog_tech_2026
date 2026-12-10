@@ -5,6 +5,7 @@ from docx import Document
 from openpyxl import Workbook
 from PIL import ExifTags, Image, ImageDraw
 from PIL.PngImagePlugin import PngInfo
+from PIL.TiffImagePlugin import IFDRational
 from pptx import Presentation
 from pypdf import PdfWriter
 
@@ -38,9 +39,22 @@ def make_exif(model):
     exif[ExifTags.Base.Make] = "TestCam"
     exif[ExifTags.Base.Model] = model
     exif[ExifTags.Base.Software] = "make_test_data.py"
+    exif[ExifTags.Base.Artist] = "Ivan Testov"
     exif[ExifTags.Base.Orientation] = 1
     exif[ExifTags.Base.DateTime] = MODIFIED.strftime("%Y:%m:%d %H:%M:%S")
-    exif.get_ifd(ExifTags.IFD.Exif)[ExifTags.Base.DateTimeOriginal] = CREATED.strftime("%Y:%m:%d %H:%M:%S")
+
+    photo = exif.get_ifd(ExifTags.IFD.Exif)
+    photo[ExifTags.Base.DateTimeOriginal] = CREATED.strftime("%Y:%m:%d %H:%M:%S")
+    photo[ExifTags.Base.ExposureTime] = IFDRational(1, 125)
+    photo[ExifTags.Base.FNumber] = IFDRational(28, 10)
+    photo[ExifTags.Base.ISOSpeedRatings] = 200
+    photo[ExifTags.Base.FocalLength] = IFDRational(35, 1)
+
+    gps = exif.get_ifd(ExifTags.IFD.GPSInfo)
+    gps[ExifTags.GPS.GPSLatitudeRef] = "N"
+    gps[ExifTags.GPS.GPSLatitude] = (IFDRational(55, 1), IFDRational(45, 1), IFDRational(21, 1))
+    gps[ExifTags.GPS.GPSLongitudeRef] = "E"
+    gps[ExifTags.GPS.GPSLongitude] = (IFDRational(37, 1), IFDRational(37, 1), IFDRational(4, 1))
     return exif
 
 
@@ -56,7 +70,11 @@ def make_frames(count, size):
 
 def make_images(folder):
     draw_picture(640, 480, "steelblue").save(
-        folder / "photo.jpg", quality=90, dpi=(300, 300), exif=make_exif("TC-100")
+        folder / "photo.jpg",
+        quality=90,
+        dpi=(300, 300),
+        exif=make_exif("TC-100"),
+        comment="Тестовое фото".encode("utf-8"),
     )
 
     png_info = PngInfo()
