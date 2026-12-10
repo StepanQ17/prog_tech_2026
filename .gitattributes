@@ -12,3 +12,4 @@
 *.xlsx binary
 *.pptx binary
 *.sqlite3 binary
+data/** -text
