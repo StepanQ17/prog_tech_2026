@@ -1,3 +1,4 @@
+import os
 import sqlite3
 
 import pandas as pd
@@ -5,11 +6,27 @@ import pandas as pd
 import info
 
 
+INTEGER = {
+    "size", "width", "height", "frames", "bitrate", "video_bitrate", "bit_depth",
+    "audio_channels", "sample_rate", "audio_bitrate", "video_tracks", "audio_tracks", "subtitle_tracks",
+    "revision", "pages", "paragraphs", "tables", "images", "word_count", "char_count",
+    "has_alpha", "dpi_x", "dpi_y", "is_animated", "loop", "orientation", "iso",
+    "links", "external_links", "scripts", "headings", "encrypted", "slides",
+    "has_bom", "lines", "sheets", "rows", "cols",
+}
+
+REAL = {
+    "duration", "fps", "aspect_ratio", "rotation", "exposure_time", "f_number", "focal_length",
+    "gps_latitude", "gps_longitude", "page_width_mm", "page_height_mm",
+}
+
+
 class Letopisets():
     def __init__(self, db_path):
-        self.con = sqlite3.connect(db_path)
+        self.con = sqlite3.connect(db_path, isolation_level=None)
         self.columns = self.sobrat_stolbtsy()
-        self.zapisi = []
+        placeholders = ", ".join("?" for _ in self.columns)
+        self.insert_sql = f"INSERT INTO letopis ({', '.join(self.columns)}) VALUES ({placeholders})"
 
     def __enter__(self):
         return self
@@ -28,11 +45,20 @@ class Letopisets():
         columns.append("error")
         return columns
 
+    def tip(self, column):
+        if column == "path":
+            return "TEXT PRIMARY KEY"
+        if column in INTEGER:
+            return "INTEGER"
+        if column in REAL:
+            return "REAL"
+        return "TEXT"
+
     def podgotov_bazu(self):
-        cur = self.con.cursor()
-        cur.execute("DROP TABLE IF EXISTS letopis;")
-        cur.execute(f"CREATE TABLE letopis({', '.join(self.columns)});")
-        self.con.commit()
+        columns = ", ".join(f"{c} {self.tip(c)}" for c in self.columns)
+        self.con.execute("BEGIN")
+        self.con.execute("DROP TABLE IF EXISTS letopis")
+        self.con.execute(f"CREATE TABLE letopis ({columns})")
 
     def opishi(self, path):
         func = getattr(info, f"get_{info.file_ext(path)}", info.get_unknown)
@@ -46,18 +72,30 @@ class Letopisets():
         return record
 
     def zapishi(self, path):
-        record = self.opishi(path)
-        self.zapisi.append(record)
+        record = self.opishi(os.path.abspath(path))
+        values = [to_sql(record.get(c)) for c in self.columns]
+        self.con.execute(self.insert_sql, values)
         return record
 
+    def sohrani(self):
+        self.con.execute("COMMIT")
+
     def skolko(self):
-        return len(self.zapisi)
+        return self.con.execute("SELECT COUNT(*) FROM letopis").fetchone()[0]
 
     def oshibki(self):
-        return [r for r in self.zapisi if r.get("error")]
+        return self.con.execute("SELECT path, error FROM letopis WHERE error IS NOT NULL").fetchall()
 
     def tablitsa(self):
-        return pd.DataFrame(self.zapisi, columns=self.columns)
+        return pd.read_sql_query("SELECT * FROM letopis", self.con)
 
     def zakroi(self):
+        if self.con.in_transaction:
+            self.con.execute("ROLLBACK")
         self.con.close()
+
+
+def to_sql(value):
+    if value is None or isinstance(value, (int, float, str)):
+        return value
+    return str(value)

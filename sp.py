@@ -19,12 +19,14 @@ letopisets.podgotov_bazu()
 for f in tqdm(v.provedi(settings.DATADIR)):
     letopisets.zapishi(f)
 
+letopisets.sohrani()
+
 print(letopisets.tablitsa())
 
-for record in letopisets.oshibki():
-    print(f"Ошибка: {record['path']}: {record['error']}")
+for path, error in letopisets.oshibki():
+    print(f"Ошибка: {path}: {error}")
 
-print(f"Итого обработано: {letopisets.skolko()} файлов, с ошибками: {len(letopisets.oshibki())}.")
+print(f"Итого в базе: {letopisets.skolko()} файлов, с ошибками: {len(letopisets.oshibki())}.")
 print(f"Время работы: {time()-start} секунд.")
 
 if settings.EMBED:
