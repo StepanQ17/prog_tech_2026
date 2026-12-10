@@ -13,6 +13,7 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pypdf import PdfReader
 from charset_normalizer import from_bytes
 from striprtf.striprtf import rtf_to_text
+from bs4 import BeautifulSoup
 from datetime import datetime
 
 
@@ -260,6 +261,51 @@ def rtf_date(info_block, tag):
     except ValueError:
         return None
     return date.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def get_html(path):
+    with open(path, "rb") as f:
+        soup = BeautifulSoup(f.read(), "html.parser")
+
+    links = [a["href"].strip() for a in soup.find_all("a", href=True)]
+    external = [link for link in links if link.lower().startswith(("http://", "https://", "//"))]
+    result = {
+        "title": to_text(soup.title.get_text()) if soup.title else None,
+        "lang": to_text(soup.html.get("lang")) if soup.html else None,
+        "encoding": soup.original_encoding,
+        "comment": meta_content(soup, "name", "description"),
+        "keywords": meta_content(soup, "name", "keywords"),
+        "author": meta_content(soup, "name", "author"),
+        "software": meta_content(soup, "name", "generator"),
+        "og_title": meta_content(soup, "property", "og:title"),
+        "og_type": meta_content(soup, "property", "og:type"),
+        "links": len(links),
+        "external_links": len(external),
+        "images": len(soup.find_all("img")),
+        "scripts": len(soup.find_all("script")),
+        "headings": len(soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"])),
+    }
+
+    for tag in soup(["script", "style", "noscript", "template"]):
+        tag.decompose()
+    words = (soup.body or soup).get_text(" ").split()
+    result["word_count"] = len(words)
+    result["char_count"] = len(" ".join(words))
+    return result
+
+get_html.attr = [
+    "title", "lang", "encoding", "comment", "keywords", "author", "software", "og_title", "og_type",
+    "links", "external_links", "images", "scripts", "headings", "word_count", "char_count",
+]
+
+get_htm = get_html
+
+
+def meta_content(soup, attr, value):
+    tag = soup.find("meta", attrs={attr: re.compile(f"^{re.escape(value)}$", re.I)})
+    if tag is None:
+        return None
+    return to_text(tag.get("content"))
 
 
 def office_core(props):

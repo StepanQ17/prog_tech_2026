@@ -287,16 +287,26 @@ def make_rtf(path):
     path.write_text(content, encoding="ascii")
 
 
-def make_html(path):
+def make_html(path, encoding="utf-8"):
+    if encoding == "utf-8":
+        charset = '<meta charset="utf-8">'
+    else:
+        charset = f'<meta http-equiv="Content-Type" content="text/html; charset={encoding}">'
+
     paragraphs = "\n".join(f"<p>{line}</p>" for line in TEXT.split("\n"))
     html = f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
+{charset}
 <title>Тестовая страница Скрепыша</title>
 <meta name="description" content="Страница для проверки извлечения метаданных из HTML">
 <meta name="keywords" content="тест, метаданные, html">
 <meta name="author" content="{AUTHOR}">
+<meta name="generator" content="make_test_data.py">
+<meta property="og:title" content="Скрепыш">
+<meta property="og:type" content="website">
+<style>body {{ font-family: sans-serif; }}</style>
+<script>console.log("этот текст не должен попасть в подсчет слов");</script>
 </head>
 <body>
 <h1>Скрепыш</h1>
@@ -306,6 +316,7 @@ def make_html(path):
 <li><a href="https://www.python.org">Python</a></li>
 <li><a href="https://pillow.readthedocs.io">Pillow</a></li>
 <li><a href="https://pypdf.readthedocs.io">pypdf</a></li>
+<li><a href="report.docx">Отчет</a></li>
 </ul>
 <h2>Картинки</h2>
 <img src="../images/photo.jpg" alt="Фото">
@@ -313,7 +324,7 @@ def make_html(path):
 </body>
 </html>
 """
-    path.write_text(html, encoding="utf-8")
+    path.write_text(html, encoding=encoding)
 
 
 def main():
@@ -331,6 +342,7 @@ def main():
     make_txt(docs)
     make_rtf(docs / "document.rtf")
     make_html(docs / "page.html")
+    make_html(docs / "page_cp1251.htm", encoding="windows-1251")
 
     for folder in (images, docs):
         for path in sorted(folder.iterdir()):
