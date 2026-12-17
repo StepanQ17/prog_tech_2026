@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Скрепыш</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  </head>
+
+  <body>
+    <nav class="navbar navbar-dark bg-dark">
+      <div class="container">
+        <span class="navbar-brand">Скрепыш</span>
+      </div>
+    </nav>
+
+    <main class="container py-4">
+      <div class="text-center mb-5">
+        <div class="text-muted">Всего файлов в базе</div>
+        <div class="display-1 fw-bold">{{ total }}</div>
+      </div>
+
+      <div class="row">
+        <div class="col-lg-8 mb-4">
+          <h2 class="h4">Топ-10 файлов по размеру</h2>
+          <div class="table-responsive">
+            <table class="table table-striped table-sm">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Название</th>
+                  <th>Путь</th>
+                  <th class="text-end">Размер, байт</th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for name, path, size in top %}
+                <tr>
+                  <td>{{ loop.index }}</td>
+                  <td>{{ name }}</td>
+                  <td class="text-break">{{ path }}</td>
+                  <td class="text-end">{{ size }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="col-lg-4 mb-4">
+          <h2 class="h4">Файлы по расширениям</h2>
+          <table class="table table-striped table-sm">
+            <thead>
+              <tr>
+                <th>Расширение</th>
+                <th class="text-end">Количество</th>
+              </tr>
+            </thead>
+            <tbody>
+            {% for row in exts %}
+              <tr>
+                <td>{{ row["ext"] or "без расширения" }}</td>
+                <td class="text-end">{{ row["n"] }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <h2 class="h4">Поиск по метаинформации</h2>
+      <form method="get" action="/#search" id="search" class="row g-2 mb-3">
+        <div class="col-md-3">
+          <select name="field" class="form-select">
+          {% for f in fields %}
+            <option value="{{ f }}" {% if f == field %}selected{% endif %}>{{ f }}</option>
+          {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <input name="value" class="form-control" placeholder="Точное значение" value="{{ value }}">
+        </div>
+        <div class="col-md-3">
+          <button class="btn btn-primary w-100">Найти</button>
+        </div>
+      </form>
+
+      {% if field is not none %}
+        {% if rows %}
+          <p>Найдено файлов: {{ rows|length }}</p>
+          <div class="table-responsive">
+            <table class="table table-striped table-sm text-nowrap">
+              <thead>
+                <tr>
+                {% for f in shown %}
+                  <th>{{ f }}</th>
+                {% endfor %}
+                </tr>
+              </thead>
+              <tbody>
+              {% for row in rows %}
+                <tr>
+                {% for f in shown %}
+                  <td>{{ row[f] if row[f] is not none else "" }}</td>
+                {% endfor %}
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="alert alert-warning">Ничего не найдено: в поле «{{ field }}» нет значения «{{ value }}».</div>
+        {% endif %}
+      {% endif %}
+    </main>
+  </body>
+</html>
